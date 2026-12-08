@@ -147,7 +147,8 @@ struct GameWorld: UIViewRepresentable {
             scene.rootNode.addChildNode(lightNode)
         }
 
-        func renderer(
+        @MainActor
+func renderer(
             _ renderer: SCNSceneRenderer,
             updateAtTime time: TimeInterval
         ) {
