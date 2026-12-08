@@ -1,0 +1,38 @@
+
+name: NEON LIVES iOS Build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned iOS application
+        run: |
+          xcodebuild \
+            -project NeonLives.xcodeproj \
+            -scheme NeonLives \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/Derived \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Upload iOS build
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEON-LIVES-iOS-Build
+          path: build/Derived/Build/Products/Release-iphoneos/
+          if-no-files-found: error
