@@ -1,29 +1,49 @@
+name: NEON LIVES - Build Diagnostics
 
-name: NeonLives
+on:
+  workflow_dispatch:
 
-options:
-  bundleIdPrefix: com.neonlives
-  deploymentTarget:
-    iOS: "16.1"
+jobs:
+  build:
+    runs-on: macos-15
 
-settings:
-  base:
-    SWIFT_VERSION: 5.0
-    TARGETED_DEVICE_FAMILY: "1"
-    IPHONEOS_DEPLOYMENT_TARGET: "16.1"
-    PRODUCT_BUNDLE_IDENTIFIER: com.neonlives.game
-    GENERATE_INFOPLIST_FILE: YES
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
-targets:
-  NeonLives:
-    type: application
-    platform: iOS
-    sources:
-      - NeonLives
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.neonlives.game
-        IPHONEOS_DEPLOYMENT_TARGET: "16.1"
-        TARGETED_DEVICE_FAMILY: "1"
-        INFOPLIST_KEY_CFBundleDisplayName: NEON LIVES
-        INFOPLIST_KEY_UIRequiresFullScreen: YES
+      - name: Check Xcode
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Build iOS application
+        run: |
+          set -o pipefail
+
+          xcodebuild \
+            -project NeonLives.xcodeproj \
+            -scheme NeonLives \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/Derived \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee build.log
+
+      - name: Print actual errors
+        if: failure()
+        run: |
+          echo "========== BUILD ERRORS =========="
+          grep -n -E 'error:|fatal error:|BUILD FAILED|warning:' build.log | tail -80 || true
+
+      - name: Upload diagnostic log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: NeonLives-Build-Logs
+          path: build.log
+          if-no-files-found: ignore
