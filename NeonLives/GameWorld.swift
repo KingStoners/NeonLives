@@ -3,7 +3,6 @@ import SwiftUI
 import SceneKit
 
 struct GameWorld: UIViewRepresentable {
-
     @ObservedObject var game: GameState
 
     func makeCoordinator() -> Coordinator {
@@ -11,7 +10,6 @@ struct GameWorld: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> SCNView {
-
         let view = SCNView()
         let scene = SCNScene()
 
@@ -33,18 +31,35 @@ struct GameWorld: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ uiView: SCNView, context: Context) {}
+    func updateUIView(_ uiView: SCNView, context: Context) {
+        context.coordinator.setMovement(game.movement)
+    }
 
     final class Coordinator: NSObject, SCNSceneRendererDelegate {
 
-        let game: GameState
+        private let movementLock = NSLock()
+        private var movementSnapshot = CGPoint.zero
+
         let player = SCNNode()
         let cameraNode = SCNNode()
 
         var lastTime: TimeInterval = 0
 
         init(game: GameState) {
-            self.game = game
+            super.init()
+            setMovement(game.movement)
+        }
+
+        func setMovement(_ movement: CGPoint) {
+            movementLock.lock()
+            movementSnapshot = movement
+            movementLock.unlock()
+        }
+
+        private func getMovement() -> CGPoint {
+            movementLock.lock()
+            defer { movementLock.unlock() }
+            return movementSnapshot
         }
 
         func buildWorld(_ scene: SCNScene) {
@@ -67,9 +82,7 @@ struct GameWorld: UIViewRepresentable {
 
                     if x == 0 { continue }
 
-                    let height = CGFloat(
-                        8 + abs(x * z) % 18
-                    )
+                    let height = CGFloat(8 + abs(x * z) % 18)
 
                     let building = SCNBox(
                         width: 7,
@@ -89,7 +102,6 @@ struct GameWorld: UIViewRepresentable {
 
                     material.diffuse.contents = color
                     material.emission.contents = color
-
                     building.materials = [material]
 
                     let node = SCNNode(geometry: building)
@@ -140,13 +152,19 @@ struct GameWorld: UIViewRepresentable {
             updateAtTime time: TimeInterval
         ) {
 
-            let delta = min(time - lastTime, 0.05)
+            let delta = lastTime == 0
+                ? 0
+                : min(max(time - lastTime, 0), 0.05)
+
             lastTime = time
 
-            let movement = game.movement
+            let movement = getMovement()
 
-            player.position.x += Float(movement.x) * 7 * Float(delta)
-            player.position.z += Float(movement.y) * 7 * Float(delta)
+            player.position.x +=
+                Float(movement.x) * 7 * Float(delta)
+
+            player.position.z +=
+                Float(movement.y) * 7 * Float(delta)
 
             let target = player.position
 
