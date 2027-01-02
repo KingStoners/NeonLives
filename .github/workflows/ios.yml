@@ -1,21 +1,16 @@
-
 name: NeonLives iOS Build
-
 on:
   workflow_dispatch:
   push:
     branches:
       - main
-
 jobs:
   build-ios:
     name: Build NeonLives for iOS
     runs-on: macos-15
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
       - name: Install Godot
         run: |
           GODOT_VERSION="4.4.1"
@@ -26,7 +21,6 @@ jobs:
           GODOT="$(find godot -name Godot -type f | head -n 1)"
           chmod +x "$GODOT"
           echo "GODOT=$GODOT" >> "$GITHUB_ENV"
-
       - name: Install Godot export templates
         run: |
           mkdir -p "$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable"
@@ -36,25 +30,26 @@ jobs:
           unzip -q templates.tpz -d templates
           cp -R templates/templates/. \
             "$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable/"
-
       - name: Validate Godot project
         run: |
           "$GODOT" --headless --editor --path . --quit
-
       - name: Export iOS project
         run: |
+          mkdir -p build/ios
           "$GODOT" --headless --path . \
-            --export-release "iOS" build/ios
-
+            --export-release "iOS" build/ios/NeonLives.zip
+          mkdir -p build/ios/exported
+          unzip -q build/ios/NeonLives.zip \
+            -d build/ios/exported
       - name: Locate generated Xcode project
         run: |
-          PROJECT="$(find build/ios -name '*.xcodeproj' -type d | head -n 1)"
+          PROJECT="$(find build/ios/exported -name '*.xcodeproj' -type d | head -n 1)"
           if [ -z "$PROJECT" ]; then
-            echo "Godot did not generate an Xcode project."
+            echo "ERROR: Godot did not generate an Xcode project."
+            find build/ios -maxdepth 4 -print
             exit 1
           fi
           echo "PROJECT=$PROJECT" >> "$GITHUB_ENV"
-
       - name: Build iOS application
         run: |
           xcodebuild \
@@ -64,22 +59,27 @@ jobs:
             -derivedDataPath build/Derived \
             CODE_SIGNING_ALLOWED=NO \
             build
-
       - name: Package unsigned IPA
         run: |
           APP="$(find build/Derived/Build/Products -name '*.app' -type d | head -n 1)"
           if [ -z "$APP" ]; then
-            echo "No iOS application was produced."
+            echo "ERROR: No iOS application was produced."
             exit 1
           fi
           mkdir -p build/ipa/Payload
           cp -R "$APP" build/ipa/Payload/
           cd build/ipa
           zip -qr "$GITHUB_WORKSPACE/NeonLives-unsigned.ipa" Payload
-
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
           name: NeonLives-iOS-unsigned
           path: NeonLives-unsigned.ipa
           if-no-files-found: error
+      - name: Upload Xcode project for debugging
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: NeonLives-Xcode-Export
+          path: build/ios/
+          if-no-files-found: ignore
